@@ -1,0 +1,2244 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>IPL Auction – RTM + Highest Bid</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <style>
+    body {
+      margin: 0;
+      background: #06172b;
+      font-family: Arial
+    }
+
+    .app {
+      max-width: 1400px;
+      margin: auto;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 300px 1fr 300px;
+      gap: 12px
+    }
+
+    .panel {
+      background: #fff;
+      border-radius: 10px;
+      padding: 12px
+    }
+
+    .squad-player {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 1px dashed #ddd;
+      padding: 4px 0;
+    }
+
+    .squad-player b {
+      font-weight: 600;
+    }
+
+    h2,
+    h3 {
+      margin: 0 0 8px
+    }
+
+    .small {
+      font-size: 12px;
+      color: #555
+    }
+
+    .btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: none;
+      background: #ffb400;
+      font-weight: 600;
+      cursor: pointer
+    }
+
+    .bar {
+      height: 8px;
+      background: #ddd;
+      border-radius: 6px;
+      overflow: hidden;
+      margin: 4px 0;
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      background: #ffb400;
+    }
+
+    .btn.ghost {
+      background: #fff;
+      border: 1px solid #ccc
+    }
+
+    .btn:disabled {
+      opacity: .4;
+      cursor: not-allowed
+    }
+
+    .team {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 6px;
+      border-bottom: 1px solid #eee
+    }
+
+    .team img {
+      width: 32px;
+      height: 32px;
+      border-radius: 6px
+    }
+
+    .bid-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      background: #fff
+    }
+
+    .bid-btn:disabled {
+      opacity: .4
+    }
+
+    .player {
+      display: flex;
+      gap: 16px
+    }
+
+    .photo {
+      width: 180px;
+      height: 180px;
+      background: #eee;
+      border-radius: 10px
+    }
+
+    .photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 10px
+    }
+
+    .price {
+      font-size: 26px;
+      font-weight: 700
+    }
+
+    .timer {
+      font-size: 22px;
+      color: #d71920;
+      font-weight: 700
+    }
+
+    .log div {
+      border-bottom: 1px dashed #ddd;
+      padding: 4px 0
+    }
+
+    .log {
+      max-height: 250px;
+      overflow-y: auto;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #000;
+      color: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      opacity: 0;
+      transition: .3s
+    }
+
+    .toast.show {
+      opacity: 1
+    }
+
+    .highest {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 6px
+    }
+
+    .highest img {
+      width: 60px;
+      height: 60px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #eee
+    }
+
+    .highest .amt {
+      font-size: 18px;
+      font-weight: 700;
+      color: #d71920
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- TEAMS -->
+    <aside class="panel">
+      <h2>Teams</h2>
+      <div id="teams"></div>
+    </aside>
+
+    <!-- AUCTION -->
+    <main class="panel">
+      <h2>Auction</h2>
+
+      <div class="player">
+        <div>
+          <div class="photo" id="photo"></div>
+          <div class="price" id="price">-</div>
+          <div class="small" id="leader">-</div>
+          <div class="timer" id="timer">20</div>
+        </div>
+
+        <div style="flex:1">
+          <h3 id="pname"></h3>
+          <div class="small" id="meta"></div>
+          <h4>Bid</h4>
+          <div style="margin-bottom:6px">
+            <input id="customInc" type="number" placeholder="+ Amount (L)" style="width:140px;padding:6px">
+            <button class="btn ghost" onclick="setCustomStep()">Apply</button>
+          </div>
+          <div id="bidButtons"></div>
+
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <button class="btn ghost" onclick="resetBid()">Reset Bid</button>
+        <button class="btn ghost" onclick="undoBid()">Undo</button>
+        <button class="btn ghost" onclick="prevPlayer()">⬅ Previous Player</button>
+        <button class="btn" onclick="sell()">SELL</button>
+        <button class="btn ghost" onclick="unsold()">UNSOLD</button>
+      </div>
+
+      <hr>
+      <h3>Log</h3>
+      <div id="log" class="log"></div>
+    </main>
+
+    <!-- STATUS -->
+    <aside class="panel">
+      <h3>Highest Bid</h3>
+      <div id="highestBidBlock" class="small">No bids yet</div>
+
+      <hr>
+      <h2>Status</h2>
+      <div class="small">Player <b id="idx"></b></div>
+      <div class="small">Sold <b id="sold">0</b></div>
+      <hr>
+      <h3>Team Squad</h3>
+      <div id="squadInfo" class="small">Click a team to view squad</div>
+      <hr>
+      <h3>Team Spending</h3>
+      <div id="spendingBars" class="small"></div>
+      <hr>
+      <h3>Top Buys</h3>
+      <div id="topBuys" class="small">No sales yet</div>
+      <hr>
+      <h3>Alerts</h3>
+      <div id="alerts" class="small"></div>
+    </aside>
+
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    /* ---------- UTIL ---------- */
+    const $ = id => document.getElementById(id);
+    const toast = m => {
+      const t = $('toast'); t.textContent = m;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+    const log = m => {
+      const el = $('log');
+      el.innerHTML = `<div>${new Date().toLocaleTimeString()} — ${m}</div>` + el.innerHTML;
+      el.scrollTop = 0;
+    };
+
+   // toast('IPL Auction Simulator Loaded!');
+    
+
+
+    /* ---------- DATA ---------- */
+    const players =
+
+      [
+
+        { id: 1, name: 'Rahul Tripathi', role: 'Batsman', country: 'India', base: 75, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/188.png' },
+        { id: 2, name: 'Jake Fraser-McGurk', role: 'Batsman', country: 'Australia', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3115.png' },
+        { id: 3, name: 'MS Dhoni', role: 'Batsman', country: 'India', base: 200, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/57.png' },
+        { id: 4, name: 'Harry Brook', role: 'Batsman', country: 'England', base: 200, prevTeam: 'DC', photo: 'https://static-files.cricket-australia.pulselive.com/headshots/288/159-camedia.png' },
+        { id: 5, name: 'KL Rahul', role: 'Batsman', country: 'India', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/19.png' },
+        { id: 6, name: 'Jos Buttler', role: 'Batsman', country: 'England', base: 200, prevTeam: 'GT', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/182.png' },
+        { id: 7, name: 'Shubman Gill', role: 'Batsman', country: 'India', base: 200, prevTeam: 'GT', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/62.png' },
+        { id: 8, name: 'Manish Pandey', role: 'Batsman', country: 'India', base: 75, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/16.png' },
+        { id: 9, name: 'Rahmanullah Gurbaz', role: 'Batsman', country: 'Afghanistan', base: 200, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/641.png' },
+        { id: 10, name: 'Quinton de Kock', role: 'Batsman', country: 'South Africa', base: 200, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/170.png' },
+        { id: 11, name: 'Rinku Singh', role: 'Batsman', country: 'India', base: 200, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/152.png' },
+        { id: 12, name: 'Aiden Markram', role: 'Batsman', country: 'South Africa', base: 200, prevTeam: 'LSG', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/287.png' },
+        { id: 13, name: 'David Miller', role: 'Batsman', country: 'South Africa', base: 150, prevTeam: 'LSG', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/128.png' },
+        { id: 14, name: 'Rishabh Pant', role: 'Batsman', country: 'India', base: 200, prevTeam: 'LSG', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/18.png' },
+        { id: 15, name: 'Nicholas Pooran', role: 'Batsman', country: 'West Indies', base: 200, prevTeam: 'LSG', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/136.png' },
+        { id: 16, name: 'Suryakumar Yadav', role: 'Batsman', country: 'India', base: 200, prevTeam: 'MI', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/174.png' },
+        { id: 17, name: 'Rohit Sharma', role: 'Batsman', country: 'India', base: 200, prevTeam: 'MI', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/6.png' },
+        { id: 18, name: 'Pyla Avinash', role: 'Batsman', country: 'India', base: 30, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3573.png' },
+        { id: 19, name: 'Vishnu Vinod', role: 'Batsman', country: 'India', base: 30, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/581.png' },
+        { id: 20, name: 'Kane Williamson', role: 'Batsman', country: 'New Zealand', base: 150, prevTeam: 'GT', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/65.png' },
+        { id: 21, name: 'Shreyas Iyer', role: 'Batsman', country: 'India', base: 200, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/12.png' },
+        { id: 22, name: 'Jitesh Sharma', role: 'Batsman', country: 'India', base: 100, prevTeam: 'RCB', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1000.png' },
+        { id: 23, name: 'Phil Salt', role: 'Batsman', country: 'England', base: 200, prevTeam: 'RCB', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1220.png' },
+        { id: 24, name: 'Jonny Bairstow', role: 'Batsman', country: 'England', base: 150, prevTeam: 'MI', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/216.png' },
+        { id: 25, name: 'Devdutt Padikkal', role: 'Batsman', country: 'India', base: 200, prevTeam: 'RCB', photo: 'https://www.royalchallengers.com/PRRCB01/public/styles/1061x767_landscape/public/2020-08/Dev%20Padikkal.jpg?h=12907efd&itok=F2vVaXL-' },
+        { id: 26, name: 'Virat Kohli', role: 'Batsman', country: 'India', base: 200, prevTeam: 'RCB', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2.png' },
+        { id: 27, name: 'Sanju Samson', role: 'Batsman', country: 'India', base: 200, prevTeam: 'RR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/190.png' },
+        { id: 28, name: 'Shimron Hetmyer', role: 'Batsman', country: 'West Indies', base: 200, prevTeam: 'RR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/210.png' },
+        { id: 29, name: 'Ishan Kishan', role: 'Batsman', country: 'India', base: 200, prevTeam: 'SRH', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/164.png' },
+        { id: 30, name: 'Heinrich Klaasen', role: 'Batsman', country: 'South Africa', base: 200, prevTeam: 'SRH', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/202.png' },
+        { id: 31, name: 'Devon Conway', role: 'Batsman', country: 'New Zealand', base: 200, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/601.png' },
+        { id: 32, name: 'Travis Head', role: 'Batsman', country: 'Australia', base: 200, prevTeam: 'SRH', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/37.png' },
+        { id: 33, name: 'Ajinkya Rahane', role: 'Batsman', country: 'India', base: 150, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/44.png' },
+        { id: 34, name: 'Vansh Bedi', role: 'Batsman', country: 'India', base: 30, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3558.png' },
+        { id: 35, name: 'Faf du Plessis', role: 'Batsman', country: 'South Africa', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/94.png' },
+        { id: 36, name: 'Ryan Rickelton', role: 'Batsman', country: 'South Africa', base: 100, prevTeam: 'MI', photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRMOkc9lCQ-VCzq9bQqjAlel5ibcdkMvYMSVA&s' },
+        { id: 37, name: 'Karun Nair', role: 'Batsman', country: 'India', base: 30, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/131.png' },
+        { id: 38, name: 'Ruturaj Gaikwad', role: 'Batsman', country: 'India', base: 200, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/102.png' },
+        { id: 39, name: 'Donovan Ferreira', role: 'Batsman', country: 'South Africa', base: 75, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2033.png' },
+        { id: 40, name: 'David Warner', role: 'Batsman', country: 'Australia', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/214.png' },
+        { id: 41, name: 'Glenn Phillips', role: 'Batsman', country: 'New Zealand', base: 200, prevTeam: 'GT', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/635.png' },
+        { id: 42, name: 'Rovman Powell', role: 'Batsman', country: 'West Indies', base: 150, prevTeam: 'KKR', photo: 'https://www.kkr.in/static-assets/images/players/65291.png?v=111.76' },
+        { id: 43, name: 'Josh Inglis', role: 'Batsman', country: 'Australia', base: 200, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/647.png' },
+        { id: 44, name: 'Dewald Brevis', role: 'Batsman', country: 'South Africa', base: 150, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/797.png' },
+        { id: 45, name: 'Mayank Agarwal', role: 'Batsman', country: 'India', base: 150, prevTeam: 'RCB', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/55.png' },
+        { id: 46, name: 'C Andre Siddarth', role: 'Batsman', country: 'India', base: 30, prevTeam: 'CSK', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3157.png' },
+        { id: 47, name: 'Tristan Stubbs', role: 'Batsman', country: 'South Africa', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1017.png' },
+        { id: 48, name: 'Abishek Porel', role: 'Batsman', country: 'India', base: 200, prevTeam: 'DC', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1580.png' },
+        { id: 49, name: 'Anuj Rawat', role: 'Batsman', country: 'India', base: 30, prevTeam: 'GT', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/534.png' },
+        { id: 50, name: 'Luvnith Sisodia', role: 'Batsman', country: 'India', base: 30, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1009.png' },
+        { id: 51, name: 'Angkrish Raghuvanshi', role: 'Batsman', country: 'India', base: 30, prevTeam: 'KKR', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/787.png' },
+        { id: 52, name: 'Aryan Juyal', role: 'Batsman', country: 'India', base: 30, prevTeam: 'LSG', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/990.png' },
+        { id: 53, name: 'Nehal Wadhera', role: 'Batsman', country: 'India', base: 30, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1541.png' },
+        { id: 54, name: 'Prabhsimran Singh', role: 'Batsman', country: 'India', base: 200, prevTeam: 'PBKS', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/137.png' },
+        { id: 55, name: 'Rajat Patidar', role: 'Batsman', country: 'India', base: 100, prevTeam: 'RCB', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/597.png' },
+        {
+          id: 56, name: 'Dhruv Jurel', role: 'Batsman', country: 'India', base: '200',
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1004.png'
+        },
+        { id: 57, name: 'Aniket Verma', role: 'Batsman', country: 'India', base: 30, prevTeam: 'SRH', photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3576.png' },
+        {
+          name: 'Atharva Taide',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1001.png'
+        },
+        {
+          name: 'Robin Minz',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3103.png'
+        },
+        {
+          name: 'Shaik Rasheed',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/778.png'
+        },
+        {
+          name: 'Himmat Singh',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/203.png'
+        },
+        {
+          name: 'Swastik Chikara',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3102.png'
+        },
+        {
+          name: 'Krishnan Shrijith',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3570.png'
+        },
+        {
+          name: 'Tim David',
+          role: 'Batsman',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/636.png'
+        },
+        {
+          name: 'Shubham Dubey',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3112.png'
+        },
+        {
+          name: 'Harnoor Singh',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/784.png'
+        },
+        {
+          name: 'Matthew Breetzke',
+          role: 'Batsman',
+          country: 'South Africa',
+          base: 75,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2805.png'
+        },
+        {
+          name: 'Sachin Baby',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/599.png'
+        },
+        {
+          name: 'Vaibhav Suryavanshi',
+          role: 'Batsman',
+          country: 'India',
+          base: 110,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3498.png'
+        },
+        {
+          name: 'Kunal Singh Rathore',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1540.png'
+        },
+        {
+          name: 'Abhinav Manohar',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/974.png'
+        },
+        {
+          name: 'Kumar Kushagra',
+          role: 'Batsman',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3101.png'
+        },
+        {
+          name: 'Bevon Jacobs',
+          role: 'Batsman',
+          country: 'South Africa',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3567.png'
+        },
+        {
+          name: 'Ravichandran Ashwin',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/45.png'
+        },
+        {
+          name: 'Rachin Ravindra',
+          role: 'All-Rounder',
+          country: 'New Zealand',
+          base: 150,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/724.png'
+        },
+        {
+          name: 'Ravindra Jadeja',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/46.png'
+        },
+        {
+          name: 'Shivam Dube',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/211.png'
+        },
+        {
+          name: 'Jamie Overton',
+          role: 'All-Rounder',
+          country: 'England',
+          base: 150,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1216.png'
+        },
+        {
+          name: 'Axar Patel',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/110.png'
+        },
+        {
+          name: 'Sai Kishore',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/544.png'
+        },
+
+        {
+          name: 'Rahul Tewatia',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/120.png'
+        },
+        {
+          name: 'Venkatesh Iyer',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/584.png'
+        },
+
+
+
+        {
+          name: 'Shardhul Thakur',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 150,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/105.png'
+        },
+
+
+
+        {
+          name: 'Varun Chakravarthy',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/140.png'
+        },
+        {
+          name: 'Andre Russell',
+          role: 'All-Rounder',
+          country: 'West Indies',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/141.png'
+        },
+        {
+          name: 'Arshin Kulkarni',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2788.png'
+        },
+        {
+          name: 'Mitchell Marsh',
+          role: 'All-Rounder',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/40.png'
+        },
+        {
+          name: 'Raj Bawa',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/781.png'
+        },
+        {
+          name: 'Hardik Pandya',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/54.png'
+        },
+        {
+          name: 'Glenn Maxwell',
+          role: 'All-Rounder',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/28.png'
+        },
+        {
+          name: 'Marcus Stoinis',
+          role: 'All-Rounder',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/23.png'
+        },
+        {
+          name: 'Liam Livingstone',
+          role: 'All-Rounder',
+          country: 'England',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/183.png'
+        },
+        {
+          name: 'Yashasvi Jaiswal',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/533.png'
+        },
+        {
+          name: 'Harshal Patel',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/114.png'
+        },
+        {
+          name: 'Pat Cummins',
+          role: 'All-Rounder',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/33.png'
+        },
+        {
+          name: 'Yuvraj Chaudhary',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3564.png'
+        },
+        {
+          name: 'Nitish Rana',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 150,
+          prevTeam: 'RR',
+          photo: 'https://www.rajasthanroyals.com/static-assets/images/players/63649.png?v=7.38'
+        },
+        {
+          name: 'Sam Curran',
+          role: 'All-Rounder',
+          country: 'England',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/138.png'
+        },
+        {
+          name: 'Krunal Pandya',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/17.png'
+        },
+        {
+          name: 'Washington Sundar',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/20.png'
+        },
+        {
+          name: 'Vijay Shankar',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/61.png'
+        },
+        {
+          name: 'Abdul Samad',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/525.png'
+        },
+        {
+          name: 'Jayant Yadav',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 75,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/165.png'
+        },
+        {
+          name: 'Mitchell Santner',
+          role: 'All-Rounder',
+          country: 'New Zealand',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/75.png'
+        },
+        {
+          name: 'Suryansh Shedge',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2146.png'
+        },
+        {
+          name: 'Aaron Hardie',
+          role: 'All-Rounder',
+          country: 'Australia',
+          base: 125,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2704.png'
+        },
+        {
+          name: 'Manoj Bhandage',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1485.png'
+        },
+        {
+          name: 'Jacob Bethell',
+          role: 'All-Rounder',
+          country: 'England',
+          base: 125,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/869.png'
+        },
+        {
+          name: 'Brydon Carse',
+          role: 'All-Rounder',
+          country: 'England',
+          base: 100,
+          prevTeam: 'SRH',
+          photo: 'https://img.ipl.com/upload/20241016/1e9e8c2c1360bf47443b13f644a854fc.png'
+        },
+        {
+          name: 'Kamindu Mendis',
+          role: 'All-Rounder',
+          country: 'Sri Lanka',
+          base: 75,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/627.png'
+        },
+        {
+          name: 'Harpreet Brar',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/130.png'
+        },
+        {
+          name: 'Ramakrishna Ghosh',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3559.png'
+        },
+        {
+          name: 'Karim Janat',
+          role: 'All-Rounder',
+          country: 'Afghanistan',
+          base: 75,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/247.png'
+        },
+        {
+          name: 'Mahipal Lomror',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 50,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/184.png'
+        },
+        {
+          name: 'Ashutosh Sharma',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3109.png'
+        },
+        {
+          name: 'Marco Jansen',
+          role: 'All-Rounder',
+          country: 'South Africa',
+          base: 125,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/586.png'
+        },
+
+        {
+          name: 'Vipraj Nigam',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3560.png'
+        },
+        {
+          name: 'Sameer Rizvi',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1229.png'
+        },
+        {
+          name: 'Sai Sudharsan',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/976.png'
+        },
+        {
+          name: 'M Shahrukh Khan',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/590.png'
+        },
+        {
+          name: 'Ramandeep Singh',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/991.png'
+        },
+        {
+          name: 'Ayush Badoni',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/985.png'
+        },
+        {
+          name: 'Naman Dhir',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3107.png'
+        },
+        {
+          name: 'Tilak Varma',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/993.png'
+        },
+        {
+          name: 'Shashank Singh',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/191.png'
+        },
+        {
+          name: 'Riyan Parag',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/189.png'
+        },
+        {
+          name: 'Abhishek Sharma',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/212.png'
+        },
+        {
+          name: 'Nitish Kumar Reddy',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1944.png'
+        },
+        {
+          name: 'Nishant Sindhu',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/791.png'
+        },
+        {
+          name: 'Anshul Kamboj',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3106.png'
+        },
+        {
+          name: 'Arshad Khan',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/988.png'
+        },
+        {
+          name: 'Anukul Roy',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/160.png'
+        },
+        {
+          name: 'Kamlesh Nagarkoti',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/146.png'
+        },
+        {
+          name: 'Darshan Nalkande',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/127.png'
+        },
+        {
+          name: 'Musheer Khan',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2813.png'
+        },
+        {
+          name: 'Swapnil Singh',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1483.png'
+        },
+        {
+          name: 'Priyansh Arya',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3571.png'
+        },
+        {
+          name: 'Rajvardhan Hangargekar',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/783.png'
+        },
+        {
+          name: 'Yudhvir Singh',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/587.png'
+        },
+        {
+          name: 'Manvanth Kumar',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3562.png'
+        },
+        {
+          name: 'Ajay Mandal',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1931.png'
+        },
+        {
+          name: 'Praveen Dubey',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/548.png'
+        },
+        {
+          name: 'Madhav Tiwari',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 40,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3561.png'
+        },
+        {
+          name: 'Tripurana Vijay',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3563.png'
+        },
+        {
+          name: 'Mohit Rathee',
+          role: 'All-Rounder',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1935.png'
+        },
+
+        {
+          name: 'Mukesh Kumar',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/100.png'
+        },
+        {
+          name: 'Mohit Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 50,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/100.png'
+        },
+        {
+          name: 'T Natarajan',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/224.png'
+        },
+        {
+          name: 'Mitchell Starc',
+          role: 'Bowler',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/31.png'
+        },
+        {
+          name: 'Kuldeep Yadav',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/14.png'
+        },
+        {
+          name: 'Kulwant Khejroliya',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/204.png'
+        },
+        {
+          name: 'Prasidh Krishna',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/150.png'
+        },
+
+        {
+          name: 'Navdeep Shani',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2023/207.png'
+        },
+
+
+        {
+          name: 'Mohammed Siraj',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/63.png'
+        },
+        {
+          name: 'Kagiso Rabada',
+          role: 'Bowler',
+          country: 'South Africa',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/116.png'
+        },
+        {
+          name: 'Rashid Khan',
+          role: 'Bowler',
+          country: 'Afghanistan',
+          base: 200,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/218.png'
+        },
+        {
+          name: 'Umran Malik',
+          role: 'Bowler',
+          country: 'India',
+          base: 75,
+          prevTeam: 'KKR',
+          photo: 'https://www.kkr.in/static-assets/images/players/82969.png?v=111.76'
+        },
+        {
+          name: 'Anrich Nortje',
+          role: 'Bowler',
+          country: 'South Africa',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/142.png'
+        },
+        {
+          name: 'Sunil Narine',
+          role: 'Bowler',
+          country: 'West Indies',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/156.png'
+        },
+        {
+          name: 'Akash Deep',
+          role: 'Bowler',
+          country: 'India',
+          base: 100,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1007.png'
+        },
+
+
+        {
+          name: 'Mustafizur Rahman',
+          role: 'Bowler',
+          country: 'Bangladesh',
+          base: 100,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/258.png'
+        },
+
+
+        {
+          name: 'Shamar Joseph',
+          role: 'Bowler',
+          country: 'West Indies',
+          base: 75,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3105.png'
+        },
+        {
+          name: 'Avesh Khan',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/109.png'
+        },
+        {
+          name: 'Ravi Bishnoi',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/520.png'
+        },
+
+        {
+          name: 'Allah Ghazanfar',
+          role: 'Bowler',
+          country: 'Afghanistan',
+          base: 75,
+          prevTeam: 'MI',
+          photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTgmBgWvOLTpE3xept3ME9kF9hNhkgDAaeW1Q&s'
+        },
+        {
+          name: 'Deepak Chahar',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/91.png'
+        },
+
+
+        {
+          name: 'Karthik Tyagi',
+          role: 'Bowler',
+          country: 'India',
+          base: 75,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/536.png'
+        },
+
+
+
+        {
+          name: 'Jasprit Bumrah',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/9.png'
+        },
+        {
+          name: 'Lockie Ferguson',
+          role: 'Bowler',
+          country: 'New Zealand',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQGQmTjuxXSYhQHZcRi9U8UlqMyYiYBLn2cBg&s'
+        },
+        {
+          name: 'Yuzvendra Chahal',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/10.png'
+        },
+        {
+          name: 'Arshdeep Singh',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/125.png'
+        },
+        {
+          name: 'Nuwan Thushara',
+          role: 'Bowler',
+          country: 'Sri Lanka',
+          base: 75,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/813.png'
+        },
+        {
+          name: 'Josh Hazlewood',
+          role: 'Bowler',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/36.png'
+        },
+        {
+          name: 'Bhuvneshwar Kumar',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/15.png'
+        },
+        {
+          name: 'Lungi Ngidi',
+          role: 'Bowler',
+          country: 'South Africa',
+          base: 100,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/99.png'
+        },
+        {
+          name: 'Wanindu Hasaranga',
+          role: 'Bowler',
+          country: 'Sri Lanka',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/377.png'
+        },
+        {
+          name: 'Maheesh Theekshana',
+          role: 'Bowler',
+          country: 'Sri Lanka',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/629.png'
+        },
+        {
+          name: 'Jofra Archer',
+          role: 'Bowler',
+          country: 'England',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/181.png'
+        },
+        {
+          name: 'Sandeep Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR48T8pQOpbSvv_NBvD_3YN9ll0HqRW3fYkGQ&s'
+        },
+        {
+          name: 'Jaydev Unadkat',
+          role: 'Bowler',
+          country: 'India',
+          base: 100,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/180.png'
+        },
+        {
+          name: 'Adam Zampa',
+          role: 'Bowler',
+          country: 'Australia',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/24.png'
+        },
+        {
+          name: 'Rahul Chahar',
+          role: 'Bowler',
+          country: 'India',
+          base: 100,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/171.png'
+        },
+        {
+          name: 'Mohammed Shami',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/47.png'
+        },
+
+        // Extra capped with sources
+        {
+          name: 'Shreyas Gopal',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/192.png'
+        },
+        {
+          name: 'Gerald Coetzee',
+          role: 'Bowler',
+          country: 'South Africa',
+          base: 125,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2535.png'
+        },
+        {
+          name: 'Dushmantha Chameera',
+          role: 'Bowler',
+          country: 'Sri Lanka',
+          base: 75,
+          prevTeam: 'DC',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/608.png'
+        },
+        {
+          name: 'Karn Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 50,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/98.png'
+        },
+        {
+          name: 'Nathan Ellis',
+          role: 'Bowler',
+          country: 'Australia',
+          base: 125,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/633.png'
+        },
+        {
+          name: 'Akash Singh',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/535.png'
+        },
+        {
+          name: 'Reece Topley',
+          role: 'Bowler',
+          country: 'England',
+          base: 75,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/574.png'
+        },
+        {
+          name: 'Kuldeep Sen',
+          role: 'Bowler',
+          country: 'India',
+          base: 75,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1005.png'
+        },
+        {
+          name: 'Kwena Maphaka',
+          role: 'Bowler',
+          country: 'South Africa',
+          base: 75,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/801.png'
+        },
+        {
+          name: 'Fazalhaq Farooqi',
+          role: 'Bowler',
+          country: 'Afghanistan',
+          base: 200,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1011.png'
+        },
+        {
+          name: 'Mayank Markande',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/87.png'
+        },
+        {
+          name: 'Trent Boult',
+          role: 'Bowler',
+          country: 'New Zealand',
+          base: 200,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/66.png'
+        },
+        {
+          name: 'Simarjeet Singh',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/622.png'
+        },
+        {
+          name: 'Vaibhav Arora',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/583.png'
+        },
+        {
+          name: 'Tushar Deshpande',
+          role: 'Bowler',
+          country: 'India',
+          base: 100,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/539.png'
+        },
+        {
+          name: 'Noor Ahmad',
+          role: 'Bowler',
+          country: 'Afghanistan',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/975.png'
+        },
+        {
+          name: 'Yash Thakur',
+          role: 'Bowler',
+          country: 'India',
+          base: 40,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1550.png'
+        },
+
+        {
+          name: 'Matheesha Pathirana',
+          role: 'Bowler',
+          country: 'Sri Lanka',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1014.png'
+        },
+        {
+          name: 'Harshit Rana',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'KKR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1013.png'
+        },
+        {
+          name: 'Mayank Yadav',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/987.png'
+        },
+        {
+          name: 'Mohsin Khan',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2024/541.png'
+        },
+        {
+          name: 'Vignesh Puthur',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3566.png'
+        },
+        {
+          name: 'Abhinandan Singh',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3574.png'
+        },
+        {
+          name: 'Rasikh Salam',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/172.png'
+        },
+        {
+          name: 'Yash Dayal',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/978.png'
+        },
+        {
+          name: 'Akash Madhwal',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1045.png'
+        },
+        {
+          name: 'Ashok Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/980.png'
+        },
+        {
+          name: 'Khaleel Ahmed',
+          role: 'Bowler',
+          country: 'India',
+          base: 200,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/8.png'
+        },
+        {
+          name: 'Gurnoor Brar',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1231.png'
+        },
+        {
+          name: 'Manimaran Siddharth',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/532.png'
+        },
+        {
+          name: 'Suyash Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RCB',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1932.png'
+        },
+        {
+          name: 'Mukesh Choudhary',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/970.png'
+        },
+        {
+          name: 'Prince Yadav',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1225.png'
+        },
+        {
+          name: 'Digvesh Rathi',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'LSG',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3565.png'
+        },
+        {
+          name: 'Ashwani Kumar',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3569.png'
+        },
+        {
+          name: 'Xavier Bartlett',
+          role: 'Bowler',
+          country: 'Australia',
+          base: 75,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3572.png'
+        },
+        {
+          name: 'Zeeshan Ansari',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3575.png'
+        },
+        {
+          name: 'Satyanarayana Raju',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3568.png'
+        },
+        {
+          name: 'Ishant Sharma',
+          role: 'Bowler',
+          country: 'India',
+          base: 75,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/50.png'
+        },
+        {
+          name: 'Arjun Tendulkar',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'MI',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/585.png'
+        },
+        {
+          name: 'Eshan Malinga',
+          role: 'Bowler',
+          country: 'India',
+          base: 120,
+          prevTeam: 'SRH',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/3339.png'
+        },
+        {
+          name: 'Manav Suthar',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'GT',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2443.png'
+        },
+        {
+          name: 'Gurjapneet Singh',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'CSK',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2256.png'
+        },
+        {
+          name: 'Kumar Kartikeya',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'RR',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/1015.png'
+        },
+        {
+          name: 'Vijaykumar Vyshak',
+          role: 'Bowler',
+          country: 'India',
+          base: 30,
+          prevTeam: 'PBKS',
+          photo: 'https://documents.iplt20.com/ipl/IPLHeadshot2025/2034.png'
+        }
+      ];
+
+    const teamNames = ['CSK', 'MI', 'RCB', 'KKR', 'GT', 'LSG', 'RR', 'SRH', 'DC', 'PBKS'];
+
+    /* ---------- STATE ---------- */
+    const state = {
+      i: 0,
+      bid: 0,
+      leader: null,
+      last: null,
+      history: [],
+      topBuys: [],
+      lastSale: null, // stores last sold transaction
+      snapshots: {}, // player-wise saved states
+      sold: 0,
+      hasBid: false,
+      step: 25,
+      max: 25,
+      os: 8,
+      time: 20,
+      timer: null,
+      teams: teamNames.map(n => ({
+        name: n,
+        logo: `https://documents.iplt20.com/ipl/${n}/Logos/Logooutline/${n}outline.png`,
+        purse: 120,
+        players: [],
+        rtm: 3
+      }))
+    };
+
+    /* ---------- SPENDING BARS ---------- */
+
+    function renderSpending() {
+      const box = $('spendingBars');
+      let html = '';
+
+      state.teams.forEach(t => {
+        const spent = 120 - parseFloat(t.purse);
+        const pct = Math.min((spent / 120) * 100, 100);
+
+        html += `
+      <div>
+        <b>${t.name}</b> – ${spent.toFixed(1)} Cr spent
+        <div class="bar">
+          <span style="width:${pct}%"></span>
+        </div>
+      </div>
+    `;
+      });
+
+      box.innerHTML = html;
+    }
+
+
+
+    /* ---------- SQUAD DISPLAY ---------- */
+
+    function showSquad(teamIndex) {
+      window.lastSquadTeam = teamIndex;
+      const t = state.teams[teamIndex];
+      const box = $('squadInfo');
+
+      if (t.players.length === 0) {
+        box.innerHTML = `<b>${t.name}</b><br>No players bought yet`;
+        return;
+      }
+
+      let html = `
+    <b>${t.name} Squad</b><br>
+    Players: ${t.players.length}/${state.max}<br>
+    Remaining Slots: ${state.max - t.players.length}<br><br>
+  `;
+
+      t.players.forEach(p => {
+        html += `
+      <div class="squad-player">
+        <span>${p.name}</span>
+        <span>${p.role}</span>
+      </div>
+    `;
+      });
+
+      box.innerHTML = html;
+    }
+
+
+    /* ---------- HELPERS ---------- */
+    function canFinalizePurchase(team, finalBidL) {
+      const remaining = team.purse - finalBidL / 100;
+      return remaining >= 0;
+    }
+
+    const fmt = l => l >= 100 ? (l / 100) + ' Cr' : l + ' L';
+    const afford = (t, b) => b / 100 <= t.purse;
+    const osCount = t => t.players.filter(p => p.country !== 'India').length;
+    const prevTeam = p => state.teams.find(t => t.name === p.prevTeam);
+
+    /* ---------- TIMER ---------- */
+    function startTimer() {
+      clearInterval(state.timer);
+      state.time = 35;
+      $('timer').textContent = state.time;
+      state.timer = setInterval(() => {
+        state.time--;
+        $('timer').textContent = state.time;
+        if (state.time <= 0) {
+          clearInterval(state.timer);
+          if (state.leader === null) {
+            log(players[state.i].name + ' UNSOLD (timer)');
+            next();
+           // toast(`${players[state.i].name} remains UNSOLD`); //changes 1
+          }
+        }
+      }, 1000);
+    } 
+
+    /* ---------- RENDER ---------- */
+    function renderTeams() {
+      $('teams').innerHTML = '';
+      state.teams.forEach(t => {
+        $('teams').innerHTML += `
+  <div class="team" onclick="showSquad(${state.teams.indexOf(t)})" style="cursor:pointer">
+   <img src="${t.logo}">
+   <div>
+    <b>${t.name}</b>
+    <div class="small">
+     ₹${t.purse}Cr | ${t.players.length}/25 |
+     OS ${osCount(t)}/8 | RTM ${t.rtm}
+    </div>
+   </div>
+  </div>`;
+      });
+    }
+
+    function renderButtons() {
+      $('bidButtons').innerHTML = '';
+      state.teams.forEach((t, i) => {
+        const dis =
+          state.last === i ||
+          !afford(t, state.bid + state.step) ||
+          t.players.length >= state.max ||
+          (players[state.i].country !== 'India' && osCount(t) >= state.os);
+
+        const b = document.createElement('button');
+        b.className = 'bid-btn';
+        b.textContent = t.name;
+        b.disabled = dis;
+        b.onclick = () => bid(i);
+        $('bidButtons').appendChild(b);
+      });
+    }
+
+    function renderHighestBid() {
+      const box = $('highestBidBlock');
+
+      if (!state.hasBid || state.leader === null) {
+        box.innerHTML = 'No bids yet';
+        return;
+      }
+
+      const p = players[state.i];
+      const t = state.teams[state.leader];
+
+      box.innerHTML = `
+ <div class="highest">
+  <img src="${p.photo}">
+  <div>
+   <b>${p.name}</b><br>
+   ${t.name}<br>
+   <span class="amt">${fmt(state.bid)}</span>
+  </div>
+ </div>`;
+    }
+
+    function update() {
+      const sellBtn = document.querySelector('button[onclick="sell()"]');
+      if (state.leader !== null) {
+        const team = state.teams[state.leader];
+        sellBtn.disabled = !canFinalizePurchase(team, state.bid);
+      } else {
+        sellBtn.disabled = true;
+      }
+
+      $('price').textContent = fmt(state.bid);
+      $('leader').textContent = state.leader === null ? 'No bids' : state.teams[state.leader].name;
+      $('idx').textContent = state.i + 1;
+      $('sold').textContent = state.sold;
+      renderTeams();
+      renderButtons();
+      renderHighestBid();
+      // refresh squad panel if one is open
+      if (window.lastSquadTeam !== undefined) {
+        showSquad(window.lastSquadTeam);
+      }
+      renderSpending();
+      renderTopBuys();
+      renderAlerts();
+
+    }
+
+    /* ---------- PLAYER ---------- */
+    function load(skipReset = false) {
+      const p = players[state.i];
+      $('pname').textContent = p.name;
+      $('meta').textContent =
+        `${p.role} | ${p.country} | Base ${p.base}L | Prev ${p.prevTeam}`;
+      $('photo').innerHTML = `<img src="${p.photo}">`;
+
+      if (!skipReset) {
+        resetBid();
+      }
+
+      startTimer();
+    }
+
+
+    function resetBid() {
+      const p = players[state.i];
+
+      // capture previous state for log
+      const prevBid = state.bid;
+      const prevTeam =
+        state.leader !== null ? state.teams[state.leader].name : 'No bids';
+
+      const hadBid = state.hasBid;
+
+      // reset state
+      state.bid = p.base;
+      state.leader = null;
+      state.last = null;
+      state.history = [];
+      state.hasBid = false;
+
+      // log only if something meaningful changed
+      if (hadBid) {
+  log(`🔄 Reset Bid: ${fmt(prevBid)} (${prevTeam}) → Base ${fmt(p.base)}`);
+ //  toast('Bid reset to base price');   // change 2
+} else {
+  log(`🔄 Reset Bid: No bids → Base ${fmt(p.base)}`);
+}
+
+update();
+    }
+
+
+    /* ---------- BID ---------- */
+    function bid(i) {
+      if (state.last === i) { toast('Same team cannot bid twice'); return; }
+
+      const t = state.teams[i];
+      const next = state.bid + state.step;
+
+      if (!afford(t, next)) { toast('Insufficient purse'); return; }
+      if (players[state.i].country !== 'India' && osCount(t) >= state.os) {
+        toast('Overseas quota full'); return;
+      }
+
+      state.history.push({ bid: state.bid, leader: state.leader, last: state.last });
+      state.bid = next;
+      state.leader = i;
+      state.last = i;
+      state.hasBid = true;
+
+      log(`${t.name} bids ${fmt(next)}`);
+ // toast(`${t.name} bids ${fmt(next)}`);   // change 3
+startTimer();
+update();
+    }
+
+    /* ---------- PREVIOUS PLAYER ---------- */
+    function prevPlayer() {
+      if (state.i === 0) {
+        toast('Already at first player');
+        return;
+      }
+
+      clearInterval(state.timer);
+
+      // 🔁 Reverse last SALE if exists
+      if (state.lastSale && state.lastSale.playerIndex === state.i - 1) {
+        const t = state.teams[state.lastSale.teamIndex];
+        const p = players[state.lastSale.playerIndex];
+
+        // remove player
+        t.players = t.players.filter(x => x !== p);
+
+        // refund purse
+        t.purse = (parseFloat(t.purse) + state.lastSale.amount / 100).toFixed(2);
+
+        // restore RTM if used
+        if (state.lastSale.rtmTeamIndex !== null) {
+          state.teams[state.lastSale.rtmTeamIndex].rtm++;
+          log(state.teams[state.lastSale.rtmTeamIndex].name + ' RTM restored');
+        }
+
+        state.sold--;
+        log(`↩ Reverted SALE: ${p.name} rollback complete`);
+        // rollback top buys
+        state.topBuys = state.topBuys.filter(
+          b => b.name !== p.name
+        );
+
+        state.lastSale = null;
+      }
+
+      state.i--;
+
+      const snap = state.snapshots[state.i];
+      if (snap) {
+        state.bid = snap.bid;
+        state.leader = snap.leader;
+        state.last = snap.last;
+        state.history = snap.history;
+        state.hasBid = snap.hasBid;
+      }
+
+      load(true);      
+     // toast('Moved to previous player');   // chnge 4
+      update();
+    }
+
+
+    function setCustomStep() {
+      const v = Number($('customInc').value);
+      if (!v || v <= 0) {
+        toast('Enter valid increment');
+        return;
+      }
+      state.step = v;
+      toast(`Bid increment set to ${v}L`);
+    }
+
+
+    /* ---------- UNDO ---------- */
+    function undoBid() {
+      const h = state.history.pop();
+      if (!h) { toast('Nothing to undo'); return; }
+
+      const prevBid = state.bid;
+      const prevTeam = state.leader !== null ? state.teams[state.leader].name : 'No bids';
+
+      state.bid = h.bid;
+      state.leader = h.leader;
+      state.last = h.last;
+
+      if (state.history.length === 0) state.hasBid = false;
+
+      const newTeam = state.leader !== null ? state.teams[state.leader].name : 'No bids';
+      log(`↩ Undo: ${fmt(prevBid)} (${prevTeam}) → ${fmt(state.bid)} (${newTeam})`);
+     // toast('Last action undone'); //chnage 5
+      update();
+    }
+
+
+    /* ---------- RTM ---------- */
+    function rtmFlow(prev, highest, bid, player) {
+      if (prev === highest || prev.rtm <= 0 || prev.players.length >= state.max || !afford(prev, bid))
+        return { w: highest, b: bid, u: false };
+
+      if (!confirm(`${prev.name} use RTM for ${player.name} at ${fmt(bid)}?`))
+        return { w: highest, b: bid, u: false };
+
+      const inc = Number(prompt(`${highest.name}: final raise ≥${state.step}L`));
+      if (!inc || inc < state.step) return { w: prev, b: bid, u: true };
+
+      const nb = bid + inc;
+      if (!afford(highest, nb)) return { w: prev, b: bid, u: true };
+
+      if (confirm(`${prev.name}, match ${fmt(nb)}?`))
+        return { w: prev, b: nb, u: true };
+
+      return { w: highest, b: nb, u: false };
+    }
+
+    /* ---------- SELL ---------- */
+    function sell() {
+      clearInterval(state.timer);
+      if (state.leader === null) { toast('No bids'); return; }
+
+      const p = players[state.i];
+      const highest = state.teams[state.leader];
+      const prev = prevTeam(p);
+
+      let win = highest, fb = state.bid;
+      let r = { u: false, w: highest, b: state.bid }; // ✅ DECLARED HERE
+
+      if (prev && prev !== highest) {
+        r = rtmFlow(prev, highest, state.bid, p);
+        win = r.w;
+        fb = r.b;
+      }
+
+      let rtmTeamIndex = null;
+
+      if (r.u === true) {
+        prev.rtm--;
+        rtmTeamIndex = state.teams.indexOf(prev);
+        log(prev.name + ' used RTM');
+       // toast(`${prev.name} used RTM for ${p.name}`); // chnage 6
+      }
+
+      // 🚫 HARD SAFETY CHECK (FINAL)
+      if (!canFinalizePurchase(win, fb)) {
+        toast(`${win.name} does not have enough purse`);
+        log(`❌ SALE BLOCKED: ${win.name} insufficient purse`);
+        return;
+      }
+
+      win.players.push(p);
+      win.purse = Math.max(0, (win.purse - fb / 100)).toFixed(2);
+
+
+      state.sold++;
+
+      state.lastSale = {
+        playerIndex: state.i,
+        teamIndex: state.teams.indexOf(win),
+        amount: fb,
+        rtmTeamIndex: rtmTeamIndex // 👈 store RTM user
+      };
+      log(`${p.name} SOLD to ${win.name} for ${fmt(fb)}`);
+      // toast(`${p.name} sold to ${win.name} for ${fmt(fb)}`);  // change 7 
+
+      state.topBuys.push({
+        name: p.name,
+        team: win.name,
+        price: fb
+      });
+
+      state.topBuys.sort((a, b) => b.price - a.price);
+      state.topBuys = state.topBuys.slice(0, 5);
+
+
+      next();
+    }
+
+    function renderTopBuys() {
+      const box = $('topBuys');
+
+      if (state.topBuys.length === 0) {
+        box.textContent = 'No sales yet';
+        return;
+      }
+
+      box.innerHTML = state.topBuys.map((b, i) =>
+        `${i + 1}. ${b.name} (${b.team}) – ${fmt(b.price)}`
+      ).join('<br>');
+    }
+
+    function renderAlerts() {
+      const box = $('alerts');
+      let msgs = [];
+
+      state.teams.forEach(t => {
+        if (t.purse < 5)
+          msgs.push(`⚠ ${t.name}: Low purse (${t.purse} Cr)`);
+
+        if (osCount(t) === state.os)
+          msgs.push(`⚠ ${t.name}: Overseas quota full`);
+
+        if (t.rtm === 0)
+          msgs.push(`⚠ ${t.name}: RTM exhausted`);
+      });
+
+      box.innerHTML = msgs.length ? msgs.join('<br>') : 'No alerts';
+    }
+
+
+    /* ---------- FLOW ---------- */
+    function unsold() {
+      clearInterval(state.timer);
+      if (confirm('Mark UNSOLD?')) {
+        log(players[state.i].name + ' UNSOLD');
+       // toast(`${players[state.i].name} remains UNSOLD`); //change 8 
+        next();
+      }
+    }
+
+    function next() {
+      state.snapshots[state.i] = JSON.parse(JSON.stringify({
+        bid: state.bid,
+        leader: state.leader,
+        last: state.last,
+        history: state.history,
+        hasBid: state.hasBid
+      }));
+
+      state.i++;
+      if (state.i >= players.length) {
+        // toast('Auction completed!');  // change 9
+        alert('Auction Completed');
+        document.querySelectorAll('button').forEach(b => b.disabled = true);
+        return;
+      }
+      load();
+    }
+
+    /* ---------- INIT ---------- */
+    renderTeams();
+    load();
+  </script>
+</body>
+
+</html>
